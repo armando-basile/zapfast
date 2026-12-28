@@ -85,6 +85,21 @@ fn ureq_roots(certs: &[CertificateDer<'static>]) -> ureq::tls::RootCerts {
     ureq::tls::RootCerts::new_with_certs(&certs)
 }
 
+/// Whether a usable `ZAPFAST_CA_BUNDLE` is active.
+pub fn has_bundle() -> bool {
+    bundle().is_some()
+}
+
+/// The bundle's certificates for reqwest clients: `None` when unset or unusable.
+pub fn reqwest_certs() -> Option<Vec<reqwest::Certificate>> {
+    let certs = bundle()?;
+    let parsed: Vec<_> = certs
+        .iter()
+        .filter_map(|der| reqwest::Certificate::from_der(der.as_ref()).ok())
+        .collect();
+    (!parsed.is_empty()).then_some(parsed)
+}
+
 /// The roots for ureq clients: the bundle when set, otherwise ureq's default.
 pub fn ureq_config() -> ureq::tls::TlsConfig {
     let mut builder = ureq::tls::TlsConfig::builder();
@@ -116,6 +131,7 @@ fn library_client(certs: &[CertificateDer<'static>]) -> UreqHttpClient {
                 .root_certs(ureq_roots(certs))
                 .build(),
         )
+        .middleware(crate::proxy::user_agent_override)
         .build()
         .new_agent();
     UreqHttpClient::with_agent(agent)

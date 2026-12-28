@@ -216,16 +216,23 @@ Lrsybb0z5gg8w7ZblEuB9zOW9M3l60DXuJO6l7g+deV6P96rv2unHS8UlvWiVWDy\n\
 9qfgAJizyy3kqM4lOwBH\n\
 -----END CERTIFICATE-----";
 
-/// HTTP client that trusts only Signal's sticker CDN authority.
+/// HTTP client that trusts Signal's sticker CDN authority, or `ZAPFAST_CA_BUNDLE`
+/// when configured for a corporate TLS-inspecting proxy.
 fn signal_agent() -> Result<ureq::Agent, String> {
     use ureq::tls::{Certificate, RootCerts, TlsConfig};
-    let ca = Certificate::from_pem(SIGNAL_CA.as_bytes())
-        .map_err(|error| format!("Could not read the Signal certificate: {error}"))?;
-    let tls = TlsConfig::builder()
-        .root_certs(RootCerts::new_with_certs(&[ca]))
-        .build();
+    let tls = if crate::tls::has_bundle() {
+        crate::tls::ureq_config()
+    } else {
+        let ca = Certificate::from_pem(SIGNAL_CA.as_bytes())
+            .map_err(|error| format!("Could not read the Signal certificate: {error}"))?;
+        TlsConfig::builder()
+            .root_certs(RootCerts::new_with_certs(&[ca]))
+            .build()
+    };
     Ok(crate::proxy::agent_from(
-        ureq::Agent::config_builder().tls_config(tls),
+        ureq::Agent::config_builder()
+            .tls_config(tls)
+            .middleware(crate::proxy::user_agent_override),
     ))
 }
 

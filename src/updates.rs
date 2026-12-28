@@ -55,6 +55,12 @@ pub fn updater() -> anyhow::Result<Updater> {
     if let Some(proxy) = crate::proxy::reqwest_proxy().map_err(anyhow::Error::msg)? {
         builder = builder.proxy(proxy);
     }
+    if let Some(certs) = crate::tls::reqwest_certs() {
+        builder = builder.tls_certs_only(certs);
+    }
+    if let Some(ua) = crate::proxy::user_agent_override_value() {
+        builder = builder.user_agent(ua);
+    }
     Ok(Updater::new(CONFIG, ReqwestTransport::new(builder)?))
 }
 

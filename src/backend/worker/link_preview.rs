@@ -571,8 +571,9 @@ fn proxy_url_for_preview(url: &str) -> String {
 
 fn client(url: &reqwest::Url) -> Option<reqwest::Client> {
     crate::proxy::https_ready();
+    let ua = crate::proxy::user_agent_override_value();
     let mut builder = reqwest::Client::builder()
-        .user_agent(USER_AGENT)
+        .user_agent(ua.as_deref().unwrap_or(USER_AGENT))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() > MAX_REDIRECTS || !literal_host_allowed(attempt.url()) {
                 attempt.stop()
@@ -581,6 +582,9 @@ fn client(url: &reqwest::Url) -> Option<reqwest::Client> {
             }
         }))
         .no_proxy();
+    if let Some(certs) = crate::tls::reqwest_certs() {
+        builder = builder.tls_certs_only(certs);
+    }
     let proxied = if let Some(proxy) = crate::proxy::from_settings() {
         builder = builder.proxy(reqwest::Proxy::all(proxy_url_for_preview(proxy.url())).ok()?);
         true
