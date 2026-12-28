@@ -524,6 +524,25 @@ pub(crate) fn agent_from(
     guarded(config, choice())
 }
 
+/// Replaces the `User-Agent` of every request with `ZAPFAST_USER_AGENT` when
+/// that is set. Some filtering proxies, such as Zscaler, redirect requests that
+/// look like a browser's to a sign-in page, which the WhatsApp Web version
+/// fetch reports as an HTTP 307.
+fn user_agent_override(
+    mut request: ureq::http::Request<ureq::SendBody>,
+    next: ureq::middleware::MiddlewareNext<'_>,
+) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+    if let Some(value) = std::env::var("ZAPFAST_USER_AGENT")
+        .ok()
+        .and_then(|value| ureq::http::HeaderValue::from_str(&value).ok())
+    {
+        request
+            .headers_mut()
+            .insert(ureq::http::header::USER_AGENT, value);
+    }
+    next.handle(request)
+}
+
 /// A shared HTTP agent for downloads. A proxy it cannot use fails every
 /// request instead.
 pub fn agent() -> ureq::Agent {
@@ -534,7 +553,11 @@ pub fn agent() -> ureq::Agent {
         }
         configured.setting.clone()
     };
-    let agent = agent_from(ureq::Agent::config_builder().tls_config(crate::tls::ureq_config()));
+    let agent = agent_from(
+        ureq::Agent::config_builder()
+            .tls_config(crate::tls::ureq_config())
+            .middleware(user_agent_override),
+    );
     configured()
         .write()
         .unwrap_or_else(|e| e.into_inner())
